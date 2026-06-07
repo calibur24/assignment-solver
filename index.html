@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Academic Hub Cloud Workspace</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.43.4/dist/umd/supabase.js"></script>
+    
+    <style>
+        body { font-family: 'Segoe UI', Arial, sans-serif; max-width: 1200px; margin: 0 auto; padding: 20px; background: #f4f7f6; color: #333; }
+        header { margin-bottom: 25px; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.02); border-left: 6px solid #3ecf8e; display: flex; justify-content: space-between; align-items: center; }
+        .workspace-grid { display: grid; grid-template-columns: 1fr; gap: 25px; }
+        @media(min-width: 850px) { .workspace-grid { grid-template-columns: 380px 1fr; } }
+        .panel { background: white; padding: 25px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); height: fit-content; }
+        .grid-container { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 15px; margin-top: 15px; }
+        .card { border: 1px solid #e2e8f0; border-radius: 8px; padding: 15px; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,0.01); position: relative; }
+        .badge { display: inline-block; padding: 4px 8px; background: #edf2f7; border-radius: 4px; font-size: 12px; font-weight: bold; margin-bottom: 8px; }
+        input, select, textarea, button { width: 100%; padding: 10px; border-radius: 5px; border: 1px solid #cbd5e0; font-size: 14px; box-sizing: border-box; margin-bottom: 12px; }
+        input[type="file"] { padding: 5px; background: #f8fafc; cursor: pointer; }
+        label { font-weight: bold; display: block; margin-bottom: 6px; font-size: 14px; color: #4a5568; }
+        button { background: #3ecf8e; color: white; border: none; cursor: pointer; font-weight: bold; margin-bottom: 0; transition: 0.2s; }
+        button:hover { opacity: 0.9; }
+        .section-title { color: #2d3748; border-bottom: 2px solid #edf2f7; padding-bottom: 8px; margin-top: 0; margin-bottom: 15px; }
+        
+        /* AUTH LAYOUT COMPONENTS */
+        .auth-status-badge { font-size: 13px; font-weight: bold; padding: 6px 14px; border-radius: 20px; background: #edf2f7; color: #4a5568; margin-right: 10px; display: inline-block; }
+        .auth-status-badge.admin-active { background: #e3fcef; color: #0e6245; }
+        .auth-control-btn { width: auto; padding: 8px 16px; font-size: 13px; font-weight: bold; border-radius: 6px; display: inline-block; }
+        
+        /* ADMIN CONTROLS ENVELOPE SHIELD */
+        .admin-only-ui { display: none !important; }
+        body.admin-mode-unlocked .admin-only-ui { display: block !important; }
+        body.admin-mode-unlocked .admin-only-ui-inline { display: inline-block !important; }
+        body.admin-mode-unlocked .admin-only-ui-flex { display: flex !important; }
+        
+        .action-btn-group { display: flex; gap: 6px; margin-top: 10px; border-top: 1px dashed #edf2f7; padding-top: 8px; }
+        .edit-btn { background: #e2e8f0; color: #4a5568; padding: 6px 12px; font-size: 12px; border-radius: 4px; font-weight: bold; cursor: pointer; border: none; width: auto; }
+        .edit-btn:hover { background: #cbd5e0; }
+        .delete-btn { background: #fee2e2; color: #ef4444; padding: 6px 12px; font-size: 12px; border-radius: 4px; font-weight: bold; cursor: pointer; border: none; width: auto; display: inline-block; }
+        .delete-btn:hover { background: #ef4444; color: white; }
+        
+        .inline-list-item { display: flex; justify-content: space-between; align-items: center; background: #f8fafc; padding: 8px 12px; border-radius: 4px; margin-bottom: 6px; border: 1px solid #e2e8f0; font-size: 13px; }
+        .inline-list-item button { margin-bottom: 0; padding: 4px 8px; font-size: 11px; width: auto; }
+    </style>
+</head>
+<body class="user-view-only">
+
+    <header>
+        <div>
+            <h2 style="margin: 0; color: #2d3748;">🎓 Ultimate Academic Hub</h2>
+            <p style="margin: 5px 0 0 0; color: #718096; font-size: 14px;">Secure cloud synchronization platform for modules, files, and tracking assignments.</p>
+        </div>
+        <div style="display: flex; align-items: center;">
+            <span id="currentRoleBadge" class="auth-status-badge">👥 Student View (Read-Only)</span>
+            <button id="authGateActionBtn" onclick="handleAuthActionClick()" class="auth-control-btn" style="background: #2d3748;">Admin Sign In</button>
+        </div>
+    </header>
+
+    <div class="workspace-grid">
+        
+        <div class="panel">
+            <div class="admin-only-ui">
+                <h3 class="section-title">✨ Add / Edit Subject</h3>
+                <input type="hidden" id="editSubjectId">
+                <input type="text" id="newSubjectName" placeholder="Subject Name (e.g., Signal Processing)">
+                <input type="text" id="newSubjectCode" placeholder="Course Code (e.g., EC-202)">
+                <button id="subjectSubmitBtn" onclick="adminSaveSubject()" style="background: #2d3748;">Register Subject Track</button>
+                <button id="subjectCancelBtn" onclick="cancelSubjectEdit()" style="background: #718096; display:none; margin-top:5px;">Cancel Edit</button>
+                <div style="margin-top: 30px;"></div>
+            </div>
+
+            <h3 class="section-title">📂 Course Reference Streams</h3>
+            <label>Target Subject Track:</label>
+            <select id="adminSubSelectSyllabus" onchange="syncSelectedSubject(this.value)"><option value="">-- Select Subject --</option></select>
+            
+            <div class="admin-only-ui" style="margin-top:10px;">
+                <label>Attach Official Syllabus Document:</label>
+                <input type="file" id="subjectPdfFile" accept=".pdf">
+                <button onclick="adminSaveSyllabusPdf()" style="margin-bottom: 15px; background: #4a5568;">Upload & Bind PDF</button>
+                
+                <div style="border-top: 1px dashed #e2e8f0; padding-top: 15px; margin-top: 10px; margin-bottom: 20px;">
+                    <label>Link Dropdown Reference Stream:</label>
+                    <input type="hidden" id="editResourceId">
+                    <input type="number" id="resModuleNum" placeholder="Mod #" style="width: 25%; display: inline-block;">
+                    <input type="text" id="resName" placeholder="Link Name (e.g., Notes)" style="width: 71%; display: inline-block; float: right;">
+                    <input type="text" id="resUrl" placeholder="Paste Reference Destination URL">
+                    <button id="resourceSubmitBtn" onclick="adminSaveDropdownResource()" style="background: #3182ce;">Add Dropdown Link Option</button>
+                    <button id="resourceCancelBtn" onclick="cancelResourceEdit()" style="background: #718096; display:none; margin-top:5px;">Cancel Edit</button>
+                </div>
+            </div>
+
+            <div class="admin-only-ui">
+                <h3 class="section-title">📄 Archive Exam Paper (PYQ)</h3>
+                <input type="hidden" id="editPyqId">
+                <select id="adminSubSelectPyq"><option value="">-- Select Subject --</option></select>
+                <input type="number" id="pyqYear" placeholder="Year (e.g., 2026)">
+                <input type="text" id="pyqType" placeholder="Exam Type (Mid-Sem, Finals)">
+                
+                <label>Attach Exam Question Paper:</label>
+                <input type="file" id="pyqFile" accept=".pdf">
+                <button id="pyqSubmitBtn" onclick="adminSavePyq()" style="background: #dd6b20;">Commit Exam Node</button>
+                <button id="pyqCancelBtn" onclick="cancelPyqEdit()" style="background: #718096; display:none; margin-top:5px;">Cancel Edit</button>
+                
+                <div style="margin-top: 30px; border-top: 2px solid #e2e8f0; padding-top: 20px;">
+                    <h3 class="section-title" style="color: #ef4444;">🗑️ Destructive Global Purger</h3>
+                    <label>Select Course Node to Entirely Delete:</label>
+                    <select id="purgeSubjectSelect"><option value="">-- Select Subject to Purge --</option></select>
+                    <button onclick="purgeEntireSubject()" style="background: #ef4444;">Purge Subject & All Contained Assets</button>
+                </div>
+            </div>
+            
+            <div id="userPanelPlaceholderMessage" style="color:#718096; font-size:13px; font-style:italic; line-height:1.4; background:#edf2f7; padding:12px; border-radius:6px; margin-top:15px;">
+                📢 Administrative configuration panels are hidden. Switch to Admin mode via the top header bar to append or configure syllabus paths, modules, and exam indexes.
+            </div>
+        </div>
+
+        <div class="panel">
+            
+            <div class="admin-only-ui">
+                <h3 class="section-title">📝 Track Homework & Assignments Vault</h3>
+                <input type="hidden" id="editAssignmentId">
+                
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                    <div>
+                        <label>Target Subject Track:</label>
+                        <select id="assignmentSubjectSelect"><option value="">-- Choose Subject --</option></select>
+                    </div>
+                    <div>
+                        <label>Assignment Name Identifier:</label>
+                        <input type="text" id="assignmentTitleInput" placeholder="e.g., Problem Set 2">
+                    </div>
+                </div>
+                
+                <label>Attach Raw Assignment Sheet Document (PDF):</label>
+                <input type="file" id="assignmentPdfFile" accept=".pdf">
+                
+                <label>Paste Solution Drive / Reference Web Link URL:</label>
+                <input type="text" id="assignmentSolutionUrlInput" placeholder="Paste destination text url pointer link here...">
+                
+                <button id="assignmentSubmitBtn" onclick="adminSaveAssignment()" style="padding: 12px; font-size: 15px; background: #3ecf8e; margin-bottom:25px;">Commit Assignment Record Row</button>
+                <button id="assignmentCancelBtn" onclick="cancelAssignmentEdit()" style="background: #718096; display:none; margin-top:5px; padding: 12px;">Cancel Edit</button>
+            </div>
+
+            <h3 class="section-title">📖 Curriculum Matrix & Dropdown Streams</h3>
+            <label>Quick Query Browser View:</label>
+            <select id="syllabusFilter" onchange="filterSyllabus(this.value)"><option value="">-- Select Subject to View Assets --</option></select>
+            <div id="syllabusContainer" style="margin-top: 15px;"></div>
+
+            <div style="margin-top: 40px;"></div>
+
+            <h3 class="section-title">📚 Active Past Exam Archive (PYQs)</h3>
+            <div id="pyqContainer" class="grid-container"><p style="color: #777;">Loading cloud archives...</p></div>
+
+            <div style="margin-top: 40px;"></div>
+
+            <h3 class="section-title">📜 Logged Homework & Solutions Vault</h3>
+            <div id="assignmentHistoryContainer" class="grid-container"><p style="color: #777;">Loading calculation records...</p></div>
+        </div>
+
+    </div>
+
+    <script>
+        // 1. DYNAMIC PRODUCTION DATABASE KEYS ASSIGNMENTS
+        const DB_URL = 'https://umkmiodiobrzjaypwyax.supabase.co'; 
+        const DB_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVta21pb2Rpb2JyempheXB3eWF4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA3NTIwNjQsImV4cCI6MjA5NjMyODA2NH0.J_e_RklQg0uINW5OobUxnrUhyD7IaRz1giV5cFA8bQk'; 
+
+        let dbInstance = null;
+        let isAdminLoggedIn = sessionStorage.getItem('isAdminActive') === 'true';
+        const BUCKET_NAME = 'academic_files';
+
+        window.onload = function() {
+            try {
+                dbInstance = supabase.createClient(DB_URL, DB_ANON_KEY);
+                console.log("✅ Live Production Cloud Database Connected.");
+                
+                // Set initial view state based on remembered session memory
+                evaluateUIStateViewRestrictions();
+                initializeCoreAppSelectors();
+            } catch (err) {
+                console.error("Cloud entry initialization failure: ", err);
+            }
+        };
+
+        // --- 🔐 SECURE CLOUD AUTH ROUTINE MATRIX ---
+        async function handleAuthActionClick() {
+            if (isAdminLoggedIn) {
+                // Logout routine
+                isAdminLoggedIn = false;
+                sessionStorage.removeItem('isAdminActive'); // Clear memory state
+                alert("Logged out of Admin session.");
+                evaluateUIStateViewRestrictions();
+                cancelSubjectEdit(); cancelResourceEdit(); cancelPyqEdit(); cancelAssignmentEdit();
+                refreshAllViews();
+            } else {
+                const inputUser = prompt("Enter Administration Username:");
+                if (inputUser === null) return; 
+                const inputPass = prompt("Enter Administration Secure Access Password:");
+                if (inputPass === null) return;
+
+                // Secure verification call against the database table
+                const { data, error } = await dbInstance
+                    .from('system_auth')
+                    .select('*')
+                    .eq('username', inputUser)
+                    .eq('password', inputPass);
+
+                if (data && data.length > 0) {
+                    isAdminLoggedIn = true;
+                    sessionStorage.setItem('isAdminActive', 'true'); // ✅ LOCK INTO BROWSER MEMORY
+                    alert("🔓 Admin Access Unlocked.");
+                    evaluateUIStateViewRestrictions();
+                    refreshAllViews();
+                } else {
+                    alert("🛑 Access Denied. Invalid credentials.");
+                }
+            }
+        }
+
+        function refreshAllViews() {
+            const currentFilterValue = document.getElementById('syllabusFilter').value;
+            if(currentFilterValue) filterSyllabus(currentFilterValue);
+            loadPyqViewGrid(); loadAssignmentVaultLogs();
+        }
+
+        function evaluateUIStateViewRestrictions() {
+            const bodyNode = document.body;
+            const badge = document.getElementById('currentRoleBadge');
+            const btn = document.getElementById('authGateActionBtn');
+            const placeholderMsg = document.getElementById('userPanelPlaceholderMessage');
+
+            if (isAdminLoggedIn) {
+                bodyNode.classList.add('admin-mode-unlocked');
+                badge.innerText = "⚡ System Administrator (Active)";
+                badge.className = "auth-status-badge admin-active";
+                btn.innerText = "Exit Admin Mode";
+                btn.style.background = "#e53e3e";
+                if(placeholderMsg) placeholderMsg.style.display = "none";
+            } else {
+                bodyNode.classList.remove('admin-mode-unlocked');
+                badge.innerText = "👥 Student View (Read-Only)";
+                badge.className = "auth-status-badge";
+                btn.innerText = "Admin Sign In";
+                btn.style.background = "#2d3748";
+                if(placeholderMsg) placeholderMsg.style.display = "block";
+            }
+        }
+
+        function syncSelectedSubject(val) {
+            document.getElementById('adminSubSelectPyq').value = val;
+        }
+
+        async function uploadDocumentToStorage(fileObject, subfolderPath) {
+            const fileExtension = fileObject.name.split('.').pop();
+            const cleanFileName = `${Date.now()}_${Math.random().toString(36).substring(7)}.${fileExtension}`;
+            const fullStoragePath = `${subfolderPath}/${cleanFileName}`;
+            const { data, error } = await dbInstance.storage.from(BUCKET_NAME).upload(fullStoragePath, fileObject);
+            if (error) throw error;
+            const { data: publicUrlData } = dbInstance.storage.from(BUCKET_NAME).getPublicUrl(fullStoragePath);
+            return publicUrlData.publicUrl;
+        }
+
+        // --- SUBJECT MANAGEMENT MUTATIONS ---
+        async function adminSaveSubject() {
+            if(!isAdminLoggedIn) return alert("Unauthorized access.");
+            const id = document.getElementById('editSubjectId').value;
+            const name = document.getElementById('newSubjectName').value;
+            const code = document.getElementById('newSubjectCode').value;
+            if(!name || !code) return alert("Fill course node inputs.");
+
+            if(id) { 
+                const { error } = await dbInstance.from('subjects').update({ name, code }).eq('id', id);
+                if (error) alert(error.message); else { alert("Subject details modified!"); location.reload(); }
+            } else { 
+                const { error } = await dbInstance.from('subjects').insert([{ name, code }]);
+                if (error) alert(error.message); else { alert("Subject node appended!"); location.reload(); }
+            }
+        }
+        function toggleEditSubject(id, name, code) {
+            if(!isAdminLoggedIn) return;
+            document.getElementById('editSubjectId').value = id;
+            document.getElementById('newSubjectName').value = name;
+            document.getElementById('newSubjectCode').value = code;
+            document.getElementById('subjectSubmitBtn').innerText = "Save Modified Changes";
+            document.getElementById('subjectSubmitBtn').style.background = "#3182ce";
+            document.getElementById('subjectCancelBtn').style.display = "block";
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+        function cancelSubjectEdit() {
+            document.getElementById('editSubjectId').value = "";
+            document.getElementById('newSubjectName').value = "";
+            document.getElementById('newSubjectCode').value = "";
+            document.getElementById('subjectSubmitBtn').innerText = "Register Subject Track";
+            document.getElementById('subjectSubmitBtn').style.background = "#2d3748";
+            document.getElementById('subjectCancelBtn').style.display = "none";
+        }
+
+        async function adminSaveSyllabusPdf() {
+            if(!isAdminLoggedIn) return alert("Unauthorized access.");
+            const subId = document.getElementById('adminSubSelectSyllabus').value;
+            const fileInput = document.getElementById('subjectPdfFile');
+            if(!subId || fileInput.files.length === 0) return alert("Select subject and upload PDF.");
+            alert("Uploading document...");
+            try {
+                const publicAssetUrl = await uploadDocumentToStorage(fileInput.files[0], 'syllabus_sheets');
+                const { error } = await dbInstance.from('subjects').update({ syllabus_pdf_url: publicAssetUrl }).eq('id', subId);
+                if (error) throw error;
+                alert("Master syllabus bound successfully!");
+                location.reload();
+            } catch(err) { alert("File upload fail: " + err.message); }
+        }
+
+        // --- RESOURCE DROPDOWN OPTIONS MUTATIONS ---
+        async function adminSaveDropdownResource() {
+            if(!isAdminLoggedIn) return alert("Unauthorized access.");
+            const id = document.getElementById('editResourceId').value;
+            const subId = document.getElementById('adminSubSelectSyllabus').value;
+            const num = parseInt(document.getElementById('resModuleNum').value);
+            const name = document.getElementById('resName').value;
+            const url = document.getElementById('resUrl').value;
+            if(!subId || !num || !name || !url) return alert("Complete fields.");
+
+            if(id) { 
+                const { error } = await dbInstance.from('syllabus').update({ chapter_number: num, resource_name: name, resource_url: url, title: name }).eq('id', id);
+                if (error) alert(error.message); else { alert("Reference stream updated!"); location.reload(); }
+            } else { 
+                const { error } = await dbInstance.from('syllabus').insert([{ subject_id: subId, chapter_number: num, resource_name: name, resource_url: url, title: name }]);
+                if (error) alert(error.message); else { alert("Link option appended!"); location.reload(); }
+            }
+        }
+        function toggleEditResource(id, subId, num, name, url) {
+            if(!isAdminLoggedIn) return;
+            document.getElementById('editResourceId').value = id;
+            document.getElementById('adminSubSelectSyllabus').value = subId;
+            document.getElementById('resModuleNum').value = num;
+            document.getElementById('resName').value = name;
+            document.getElementById('resUrl').value = url;
+            document.getElementById('resourceSubmitBtn').innerText = "Update Mapped Link";
+            document.getElementById('resourceSubmitBtn').style.background = "#2b6cb0";
+            document.getElementById('resourceCancelBtn').style.display = "block";
+            window.scrollTo({ top: 150, behavior: 'smooth' });
+        }
+        function cancelResourceEdit() {
+            document.getElementById('editResourceId').value = "";
+            document.getElementById('resModuleNum').value = "";
+            document.getElementById('resName').value = "";
+            document.getElementById('resUrl').value = "";
+            document.getElementById('resourceSubmitBtn').innerText = "Add Dropdown Link Option";
+            document.getElementById('resourceSubmitBtn').style.background = "#3182ce";
+            document.getElementById('resourceCancelBtn').style.display = "none";
+        }
+        async function deleteSyllabusResource(resourceId) {
+            if(!isAdminLoggedIn) return alert("Unauthorized access.");
+            if(!confirm("Erase this link node?")) return;
+            const { error } = await dbInstance.from('syllabus').delete().eq('id', resourceId);
+            if (error) alert(error.message); else { alert("Link deleted."); location.reload(); }
+        }
+
+        // --- EXAM PAPERS (PYQ) MUTATIONS ---
+        async function adminSavePyq() {
+            if(!isAdminLoggedIn) return alert("Unauthorized access.");
+            const id = document.getElementById('editPyqId').value;
+            const subId = document.getElementById('adminSubSelectPyq').value;
+            const year = parseInt(document.getElementById('pyqYear').value);
+            const type = document.getElementById('pyqType').value;
+            const fileInput = document.getElementById('pyqFile');
+
+            if(!subId || !year || !type) return alert("Fill parameters.");
+
+            try {
+                let publicAssetUrl = null;
+                if(fileInput.files.length > 0) {
+                    publicAssetUrl = await uploadDocumentToStorage(fileInput.files[0], 'exam_papers');
+                }
+
+                if(id) { 
+                    const updatePayload = { exam_year: year, exam_type: type };
+                    if(publicAssetUrl) updatePayload.question_file_url = publicAssetUrl;
+                    const { error } = await dbInstance.from('pyqs').update(updatePayload).eq('id', id);
+                    if (error) throw error;
+                    alert("PYQ element updated."); location.reload();
+                } else { 
+                    if(!publicAssetUrl) return alert("Attach the exam question paper PDF.");
+                    const { error } = await dbInstance.from('pyqs').insert([{ subject_id: subId, exam_year: year, exam_type: type, question_file_url: publicAssetUrl }]);
+                    if (error) throw error;
+                    alert("PYQ node committed."); location.reload();
+                }
+            } catch(err) { alert("Execution crash: " + err.message); }
+        }
+        function toggleEditPyq(id, subId, year, type) {
+            if(!isAdminLoggedIn) return;
+            document.getElementById('editPyqId').value = id;
+            document.getElementById('adminSubSelectPyq').value = subId;
+            document.getElementById('pyqYear').value = year;
+            document.getElementById('pyqType').value = type;
+            document.getElementById('pyqSubmitBtn').innerText = "Update Exam Node Meta";
+            document.getElementById('pyqSubmitBtn').style.background = "#c05621";
+            document.getElementById('pyqCancelBtn').style.display = "block";
+            window.scrollTo({ top: 400, behavior: 'smooth' });
+        }
+        function cancelPyqEdit() {
+            document.getElementById('editPyqId').value = "";
+            document.getElementById('pyqYear').value = "";
+            document.getElementById('pyqType').value = "";
+            document.getElementById('pyqSubmitBtn').innerText = "Commit Exam Node";
+            document.getElementById('pyqSubmitBtn').style.background = "#dd6b20";
+            document.getElementById('pyqCancelBtn').style.display = "none";
+        }
+        async function deletePyqNode(pyqId) {
+            if(!isAdminLoggedIn) return alert("Unauthorized access.");
+            if(!confirm("Delete this index mapping node?")) return;
+            const { error } = await dbInstance.from('pyqs').delete().eq('id', pyqId);
+            if (error) alert(error.message); else { alert("Exam reference removed."); location.reload(); }
+        }
+
+        // --- ASSIGNMENT ROW TRACKER MUTATIONS ---
+        async function adminSaveAssignment() {
+            if(!isAdminLoggedIn) return alert("Unauthorized access.");
+            const id = document.getElementById('editAssignmentId').value;
+            const subId = document.getElementById('assignmentSubjectSelect').value;
+            const title = document.getElementById('assignmentTitleInput').value;
+            const solutionUrl = document.getElementById('assignmentSolutionUrlInput').value;
+            const fileInput = document.getElementById('assignmentPdfFile');
+
+            if(!subId || !title || !solutionUrl) return alert("Complete parameters.");
+
+            try {
+                let questionFileUrl = null;
+                if(fileInput.files.length > 0) {
+                    questionFileUrl = await uploadDocumentToStorage(fileInput.files[0], 'assignment_sheets');
+                }
+
+                if(id) { 
+                    const updatePayload = { title: title, ai_solution_text: solutionUrl };
+                    if(questionFileUrl) updatePayload.question_text = questionFileUrl;
+                    const { error } = await dbInstance.from('assignments').update(updatePayload).eq('id', id);
+                    if (error) throw error;
+                    alert("Assignment log adjusted!"); location.reload();
+                } else { 
+                    if(!questionFileUrl) return alert("Attach the assignment PDF sheet.");
+                    const { error } = await dbInstance.from('assignments').insert([{ 
+                        subject_id: subId, 
+                        title: title, 
+                        question_text: questionFileUrl, 
+                        ai_solution_text: solutionUrl 
+                    }]);
+                    if (error) throw error;
+                    alert("Assignment row locked into cloud data vaults!"); location.reload();
+                }
+            } catch(e) { alert("Pipeline execution block: " + e.message); }
+        }
+        function toggleEditAssignment(id, subId, title, solutionUrl) {
+            if(!isAdminLoggedIn) return;
+            document.getElementById('editAssignmentId').value = id;
+            document.getElementById('assignmentSubjectSelect').value = subId;
+            document.getElementById('assignmentTitleInput').value = title;
+            document.getElementById('assignmentSolutionUrlInput').value = solutionUrl;
+            document.getElementById('assignmentSubmitBtn').innerText = "Update Assignment Records";
+            document.getElementById('assignmentSubmitBtn').style.background = "#2b6cb0";
+            document.getElementById('assignmentCancelBtn').style.display = "block";
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+        function cancelAssignmentEdit() {
+            document.getElementById('editAssignmentId').value = "";
+            document.getElementById('assignmentTitleInput').value = "";
+            document.getElementById('assignmentSolutionUrlInput').value = "";
+            document.getElementById('assignmentSubmitBtn').innerText = "Commit Assignment Record Row";
+            document.getElementById('assignmentSubmitBtn').style.background = "#3ecf8e";
+            document.getElementById('assignmentCancelBtn').style.display = "none";
+        }
+        async function deleteAssignmentLog(logId) {
+            if(!isAdminLoggedIn) return alert("Unauthorized access.");
+            if(!confirm("Wipe this record set card row?")) return;
+            const { error } = await dbInstance.from('assignments').delete().eq('id', logId);
+            if (error) alert(error.message); else { alert("Log instance removed."); location.reload(); }
+        }
+
+        async function purgeEntireSubject() {
+            if(!isAdminLoggedIn) return alert("Unauthorized access.");
+            const subId = document.getElementById('purgeSubjectSelect').value;
+            if(!subId) return alert("Select target track module.");
+            if(!confirm("⚠️ CASCADE WARNING: Completely clear subject profile?")) return;
+            await dbInstance.from('syllabus').delete().eq('subject_id', subId);
+            await dbInstance.from('pyqs').delete().eq('subject_id', subId);
+            await dbInstance.from('assignments').delete().eq('subject_id', subId);
+            const { error } = await dbInstance.from('subjects').delete().eq('id', subId);
+            if (error) alert(error.message); else { alert("Liquidated successfully."); location.reload(); }
+        }
+
+        // --- DASHBOARD RENDERING INTERACTIVE INTERFACES ---
+        async function initializeCoreAppSelectors() {
+            try {
+                const { data: subList } = await dbInstance.from('subjects').select('*').order('name', { ascending: true });
+                const sFilter = document.getElementById('syllabusFilter');
+                const asgSub = document.getElementById('assignmentSubjectSelect');
+                const admSyl = document.getElementById('adminSubSelectSyllabus');
+                const admPyq = document.getElementById('adminSubSelectPyq');
+                const prgSub = document.getElementById('purgeSubjectSelect');
+                
+                if (subList) {
+                    const clearOptions = `<option value="">-- Choose Subject --</option>`;
+                    if(sFilter) sFilter.innerHTML = clearOptions;
+                    if(asgSub) asgSub.innerHTML = clearOptions;
+                    if(admSyl) admSyl.innerHTML = clearOptions;
+                    if(admPyq) admPyq.innerHTML = clearOptions;
+                    if(prgSub) prgSub.innerHTML = `<option value="">-- Select Subject to Purge --</option>`;
+                    
+                    subList.forEach(s => {
+                        const opt = `<option value="${s.id}">${s.name} (${s.code})</option>`;
+                        if(sFilter) sFilter.innerHTML += opt; 
+                        if(asgSub) asgSub.innerHTML += opt; 
+                        if(admSyl) admSyl.innerHTML += opt; 
+                        if(admPyq) admPyq.innerHTML += opt;
+                        if(prgSub) prgSub.innerHTML += opt;
+                    });
+                }
+                loadAssignmentVaultLogs(); loadPyqViewGrid();
+            } catch(err) { console.log("Interface sync failed: ", err); }
+        }
+
+        async function filterSyllabus(subjectId) {
+            const container = document.getElementById('syllabusContainer');
+            if(!subjectId) { container.innerHTML = ""; return; }
+            const { data: subjectData } = await dbInstance.from('subjects').select('*').eq('id', subjectId).single();
+            const { data: modules } = await dbInstance.from('syllabus').select('*').eq('subject_id', subjectId).order('chapter_number', { ascending: true });
+
+            let pdfHTML = "";
+            const adminSubjectEditBtn = `<button onclick="toggleEditSubject('${subjectData.id}', '${subjectData.name.replace(/'/g, "\\'")}', '${subjectData.code}')" class="edit-btn admin-only-ui-inline">Edit Subject Name</button>`;
+            
+            if (subjectData && subjectData.syllabus_pdf_url) {
+                pdfHTML = `
+                    <div style="background:#e3fcef; padding:12px; border-radius:6px; margin-bottom:12px; border-left:4px solid #3ecf8e; display:flex; justify-content:space-between; align-items:center;">
+                        <a href="${subjectData.syllabus_pdf_url}" target="_blank" style="color:#0e6245; font-weight:bold;">Open Syllabus PDF</a>
+                        ${adminSubjectEditBtn}
+                    </div>`;
+            } else {
+                pdfHTML = `
+                    <div style="display:flex; justify-content:space-between; align-items:center; background:#f7fafc; padding:10px; border-radius:6px; border:1px dashed #cbd5e0;">
+                        <p style="color:#718096; margin:0; font-size:13px; font-style:italic;">No official syllabus document bound yet.</p>
+                        ${adminSubjectEditBtn}
+                    </div>`;
+            }
+            
+            let dropHTML = "<label style='margin-top:15px;'>📚 Mapped Reference Assets:</label>";
+            if(modules && modules.length > 0) {
+                modules.forEach(m => {
+                    dropHTML += `
+                        <div class="inline-list-item">
+                            <span>Mod ${m.chapter_number} - ${m.resource_name}</span>
+                            <div style="display:flex; gap:6px;">
+                                <button onclick="window.open('${m.resource_url}', '_blank')" style="background:#3182ce;">Link</button>
+                                <button onclick="toggleEditResource('${m.id}', '${m.subject_id}', '${m.chapter_number}', '${m.resource_name.replace(/'/g, "\\'")}', '${m.resource_url}')" class="edit-btn admin-only-ui-inline" style="padding:4px 8px;">Edit</button>
+                                <button onclick="deleteSyllabusResource('${m.id}')" class="delete-btn admin-only-ui-inline" style="padding:4px 8px; margin-top:0;">Delete</button>
+                            </div>
+                        </div>`;
+                });
+            } else { dropHTML += '<p style="color:#777; font-size:13px;">No reference links mapped.</p>'; }
+            container.innerHTML = `<div style="border:1px solid #e2e8f0; padding:15px; border-radius:6px; background:#fff;">${pdfHTML} ${dropHTML}</div>`;
+        }
+
+        async function loadPyqViewGrid() {
+            const container = document.getElementById('pyqContainer');
+            const { data: papers } = await dbInstance.from('pyqs').select(`id, subject_id, exam_year, exam_type, question_file_url, subjects(name, code)`);
+            if(!container) return; container.innerHTML = "";
+            if(!papers || papers.length === 0) { container.innerHTML = "<p style='color:#777;'>No exam papers archived in cloud.</p>"; return; }
+            papers.forEach(p => {
+                container.innerHTML += `
+                    <div class="card">
+                        <span class="badge">${p.subjects ? p.subjects.code : 'Sub'}</span>
+                        <h4 style="margin:5px 0;">${p.subjects ? p.subjects.name : 'Unknown'} (${p.exam_year})</h4>
+                        <p style="font-size:13px; color:#4a5568; margin:5px 0 12px 0;">Track: ${p.exam_type}</p>
+                        <div style="display:flex; gap:6px; justify-content:space-between;">
+                            <button onclick="window.open('${p.question_file_url}', '_blank')" style="background:#4a5568; font-size:12px; padding:6px; flex-grow:1;">View Paper</button>
+                            <button onclick="toggleEditPyq('${p.id}', '${p.subject_id}', '${p.exam_year}', '${p.exam_type.replace(/'/g, "\\'")}')" class="edit-btn admin-only-ui-inline" style="font-size:12px; padding:6px;">Edit</button>
+                        </div>
+                        <div class="action-btn-group admin-only-ui-flex">
+                            <button onclick="deletePyqNode('${p.id}')" class="delete-btn" style="width:100%;">Delete Node</button>
+                        </div>
+                    </div>`;
+            });
+        }
+
+        async function loadAssignmentVaultLogs() {
+            const container = document.getElementById('assignmentHistoryContainer');
+            const { data: logs } = await dbInstance.from('assignments').select(`id, subject_id, title, question_text, ai_solution_text, subjects(code)`);
+            if(!container) return; container.innerHTML = "";
+            if(!logs || logs.length === 0) { container.innerHTML = `<p style='color:#777;'>No tracked assignment rows locked in cloud vault yet.</p>`; return; }
+            logs.forEach(l => {
+                container.innerHTML += `
+                    <div class="card">
+                        <span class="badge" style="background:#e3fcef; color:#0e6245;">${l.subjects ? l.subjects.code : 'UNKN'}</span>
+                        <h4 style="margin:0 0 10px 0; font-size:14px;">${l.title}</h4>
+                        <div style="display:flex; gap:6px; justify-content:space-between; margin-bottom: 5px;">
+                            <button onclick="window.open('${l.question_text}', '_blank')" style="background:#4a5568; font-size:12px; padding:6px; width:48%;">View Sheet</button>
+                            <button onclick="window.open('${l.ai_solution_text}', '_blank')" style="background:#3182ce; font-size:12px; padding:6px; width:48%;">Solutions</button>
+                        </div>
+                        <div class="action-btn-group admin-only-ui-flex">
+                            <button onclick="toggleEditAssignment('${l.id}', '${l.subject_id}', '${l.title.replace(/'/g, "\\'")}', '${l.ai_solution_text}')" class="edit-btn" style="flex-grow:1;">Modify</button>
+                            <button onclick="deleteAssignmentLog('${l.id}')" class="delete-btn" style="flex-grow:1;">Purge</button>
+                        </div>
+                    </div>`;
+            });
+        }
+    </script>
+</body>
+</html>
